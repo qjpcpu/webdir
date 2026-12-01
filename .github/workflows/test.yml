@@ -27,4 +27,5 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y fd-find
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
+      - run: cargo build --release
       - run: npm run test:browser

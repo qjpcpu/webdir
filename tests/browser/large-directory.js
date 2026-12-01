@@ -182,8 +182,12 @@ module.exports = () => test.describe('large directories', () => {
     expect(await page.locator('.listing').evaluate(element => element.getBoundingClientRect().right <= innerWidth)).toBe(true);
     await page.addInitScript(pathname => localStorage.setItem(`webdir-image-filter:${pathname}`, 'tag1'), `${url}mixed/folder.png/`);
     await page.goto(`${url}mixed/folder.png/`);
+    await expect(page.locator('#image-filter')).toHaveValue('tag1');
+    await expect(page.locator('.summary')).toHaveText('0 个目录 · 0 个文件');
+    await page.locator('#image-filter').selectOption('all');
     await expect(page.locator('.summary')).toHaveText('0 个目录 · 1 个文件');
     await expect(page.locator('.entry-name')).toHaveText(['note.txt']);
-    await expect(page.locator('#gallery-toggle')).toBeHidden();
+    await expect(page.locator('#gallery-toggle')).toBeVisible();
+    await expect(page.locator('#directory-sort option[value="similarity"]')).toHaveCount(0);
   });
 });
