@@ -5151,9 +5151,27 @@ function buildViewerTools() {
     button.type = 'button';
     button.className = 'copy-code';
     button.textContent = 'COPY';
-    button.addEventListener('click', async () => {
-      await navigator.clipboard.writeText(block.querySelector('code')?.textContent || '');
-      button.textContent = 'COPIED';
+    button.addEventListener('click', () => {
+      const focused = document.activeElement;
+      const selection = window.getSelection();
+      const ranges = Array.from({length: selection.rangeCount}, (_, index) => selection.getRangeAt(index).cloneRange());
+      const field = document.createElement('textarea');
+      field.value = block.querySelector('code')?.textContent || '';
+      field.readOnly = true;
+      field.style.cssText = 'position:fixed;left:-9999px;top:0';
+      document.body.append(field);
+      field.select();
+      let copied = false;
+      try {
+        copied = document.execCommand('copy');
+      } catch (_) {
+      } finally {
+        field.remove();
+        focused?.focus({preventScroll: true});
+        selection.removeAllRanges();
+        ranges.forEach(range => selection.addRange(range));
+      }
+      button.textContent = copied ? 'COPIED' : '复制失败，请手动复制';
       setTimeout(() => button.textContent = 'COPY', 1200);
     });
     block.append(button);
