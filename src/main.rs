@@ -4095,7 +4095,6 @@ fn markdown_options() -> Options {
 }
 
 fn render_markdown_article(markdown: &str) -> String {
-    // Embedded HTML is shown as text so untrusted Markdown cannot inject scripts.
     let mut source_byte = 0;
     let mut source_utf16 = 0;
     let parser = Parser::new_ext(markdown, markdown_options())
@@ -4108,17 +4107,13 @@ fn render_markdown_article(markdown: &str) -> String {
                         | Tag::Heading { .. }
                         | Tag::BlockQuote(_)
                         | Tag::CodeBlock(_)
+                        | Tag::HtmlBlock
                         | Tag::List(_)
                         | Tag::FootnoteDefinition(_)
                         | Tag::DefinitionList
                         | Tag::Table(_)
                 ) | Event::Rule
-                    | Event::Html(_)
             );
-            let event = match event {
-                Event::Html(value) | Event::InlineHtml(value) => Event::Text(value),
-                event => event,
-            };
             let event_start_utf16 = if range.start >= source_byte {
                 let offset = source_utf16
                     + markdown[source_byte..range.start].encode_utf16().count();
@@ -6892,11 +6887,14 @@ mod tests {
     }
 
     #[test]
-    fn escapes_embedded_html_in_markdown() {
-        let page = render_markdown_page("<script>alert('x')</script>", "unsafe.md");
+    fn renders_inline_and_block_html_in_markdown() {
+        let block = "<details open>\n<summary>规则</summary>\n按周期预付\n</details>";
+        let article = render_markdown_article(&format!(
+            "| 套餐 |\n| --- |\n| 月付<br><mark>年付</mark> |\n\n{block}"
+        ));
 
-        assert!(!page.contains("<script>alert('x')</script>"));
-        assert!(page.contains("&lt;script&gt;"));
+        assert!(article.contains("<br><mark>"));
+        assert!(article.contains(block));
     }
 
     #[test]
