@@ -1417,7 +1417,7 @@ fn handle_connection_with_auth(
         );
     }
     if asset_mode {
-        if is_video_file(&canonical) {
+        if is_playable_file(&canonical) {
             return send_ranged_file(
                 &mut stream,
                 &canonical,
@@ -1527,12 +1527,12 @@ fn handle_connection_with_auth(
         );
     }
 
-    if is_video_file(&canonical) && request_wants_html(&headers) {
+    if is_playable_file(&canonical) && request_wants_html(&headers) {
         let title = canonical
             .file_name()
             .and_then(|name| name.to_str())
-            .unwrap_or("Video");
-        let body = render_video_page(title, metadata.len());
+            .unwrap_or("Media");
+        let body = render_media_page(title, metadata.len());
         return send_file_page_with_access(
             &mut stream,
             &body,
@@ -1621,7 +1621,7 @@ fn handle_connection_with_auth(
         }
     }
 
-    if is_video_file(&canonical) {
+    if is_playable_file(&canonical) {
         send_ranged_file(
             &mut stream,
             &canonical,
@@ -3391,6 +3391,10 @@ fn is_video_file(path: &Path) -> bool {
     file_kind(path) == "VIDEO"
 }
 
+fn is_playable_file(path: &Path) -> bool {
+    matches!(file_kind(path), "AUDIO" | "VIDEO")
+}
+
 fn is_gallery_media(path: &Path) -> bool {
     is_image_file(path) || is_video_file(path)
 }
@@ -3623,6 +3627,7 @@ fn file_kind(path: &Path) -> &'static str {
         "c" | "h" | "cc" | "cpp" | "cxx" | "hpp" | "hxx" => "C/C++",
         "lisp" | "lsp" | "cl" | "el" | "scm" | "ss" | "rkt" => "LISP",
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "heic" | "heif" => "IMAGE",
+        "mp3" => "AUDIO",
         "mp4" | "mov" => "VIDEO",
         "drawio" => "DRAWIO",
         "pdf" => "PDF",
@@ -3979,7 +3984,7 @@ fn render_image_page(title: &str, kind: &str, size: u64) -> String {
     )
 }
 
-const VIDEO_CSS: &str = r#"
+const MEDIA_CSS: &str = r#"
 :root { color-scheme:light; --paper:#f7f8fc; --surface:#fff; --ink:#272a38; --muted:#73788b; --line:#dfe3ee; --accent:#5b5bd6; --accent-soft:#eeeeff; --file-header-padding:max(1rem,calc((100vw - 1500px)/2)); }
 :root[data-theme="dark"] { --paper:#0b0d12; --surface:#141821; --ink:#f1f3f8; --muted:#9ba3b2; --line:#2b3240; --accent:#a9a5ff; --accent-soft:#292943; }
 * { box-sizing:border-box; }
@@ -3995,22 +4000,32 @@ header { position:sticky; top:0; z-index:3; display:flex; align-items:center; ga
 .download:hover { border-color:var(--accent); color:var(--accent); background:var(--accent-soft); }
 main { min-height:calc(100vh - 6rem); min-height:calc(100dvh - 6rem); display:grid; place-items:center; padding:1.2rem; }
 .player { position:relative; display:grid; place-items:center; width:min(100%,1500px); min-height:min(76vh,52rem); overflow:hidden; border:1px solid var(--line); border-radius:1rem; background:#000; box-shadow:0 28px 80px rgba(0,0,0,.38); }
+audio { display:block; width:min(100%,36rem); }
 video { display:block; width:100%; max-height:calc(100vh - 8.5rem); max-height:calc(100dvh - 8.5rem); background:#000; }
 :focus-visible { outline:3px solid color-mix(in srgb,var(--accent) 60%,transparent); outline-offset:2px; }
 @media (max-width:650px) { :root { --file-header-padding:.65rem; } .meta { display:none; } header { gap:.45rem; } main { min-height:calc(100dvh - 6rem); padding:.6rem; } .player { width:100%; min-height:0; border-radius:.65rem; } video { max-height:calc(100dvh - 7.5rem); } }
 "#;
 
-fn render_video_page(title: &str, size: u64) -> String {
+fn render_media_page(title: &str, size: u64) -> String {
     let kind = escape_html(
         &Path::new(title)
             .extension()
             .and_then(|extension| extension.to_str())
-            .unwrap_or("VIDEO")
+            .unwrap_or("MEDIA")
             .to_ascii_uppercase(),
     );
+    let player = if file_kind(Path::new(title)) == "AUDIO" {
+        format!(
+            r#"<audio controls autoplay src="?mode=asset">浏览器无法播放这个 {kind} 文件。</audio>"#
+        )
+    } else {
+        format!(
+            r#"<div class="player"><video controls playsinline preload="metadata" src="?mode=asset">浏览器无法播放这个 {kind} 文件。</video></div>"#
+        )
+    };
     let title = escape_html(title);
     format!(
-        "<!doctype html>\n<html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><link rel=\"icon\" href=\"/favicon.svg\" type=\"image/svg+xml\"><title>{title}</title><style>{VIDEO_CSS}</style></head><body><header><button class=\"back\" id=\"history-back\" type=\"button\" aria-label=\"返回上一页\">←</button><span class=\"kind\">{kind}</span><span class=\"filename\">{title}</span><span class=\"meta\">{size}</span><a class=\"download\" href=\"?mode=asset\" download>下载</a></header><main><div class=\"player\"><video controls playsinline preload=\"metadata\" src=\"?mode=asset\">浏览器无法播放这个 {kind} 文件。</video></div></main></body></html>",
+        "<!doctype html>\n<html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><link rel=\"icon\" href=\"/favicon.svg\" type=\"image/svg+xml\"><title>{title}</title><style>{MEDIA_CSS}</style></head><body><header><button class=\"back\" id=\"history-back\" type=\"button\" aria-label=\"返回上一页\">←</button><span class=\"kind\">{kind}</span><span class=\"filename\">{title}</span><span class=\"meta\">{size}</span><a class=\"download\" href=\"?mode=asset\" download>下载</a></header><main>{player}</main></body></html>",
         size = human_size(size)
     )
 }
@@ -6023,6 +6038,7 @@ fn mime_type(path: &Path) -> &'static str {
         "ico" => "image/x-icon",
         "wasm" => "application/wasm",
         "pdf" => "application/pdf",
+        "mp3" => "audio/mpeg",
         "mp4" => "video/mp4",
         "mov" => "video/quicktime",
         "xml" => "application/xml",
@@ -9049,7 +9065,7 @@ mod tests {
             ("mov", "video/quicktime"),
             ("MOV", "video/quicktime"),
         ] {
-            let page = render_video_page(&format!("clip<&>.{extension}"), 4096);
+            let page = render_media_page(&format!("clip<&>.{extension}"), 4096);
 
             assert!(page.starts_with("<!doctype html>"));
             assert!(page.contains("<video controls playsinline preload=\"metadata\""));
@@ -9070,11 +9086,13 @@ mod tests {
     }
 
     #[test]
-    fn serves_video_byte_ranges() {
-        for (extension, content_type) in [
-            ("mp4", "video/mp4"),
-            ("mov", "video/quicktime"),
-            ("MOV", "video/quicktime"),
+    fn serves_media_players_and_byte_ranges() {
+        for (extension, content_type, player) in [
+            ("mp3", "audio/mpeg", "<audio controls"),
+            ("MP3", "audio/mpeg", "<audio controls"),
+            ("mp4", "video/mp4", "<video controls"),
+            ("mov", "video/quicktime", "<video controls"),
+            ("MOV", "video/quicktime", "<video controls"),
         ] {
             let directory = tempfile::tempdir().unwrap();
             fs::write(
@@ -9087,7 +9105,7 @@ mod tests {
             let address = listener.local_addr().unwrap();
             let server = std::thread::spawn(move || {
                 let state = StateStore::new(None).unwrap();
-                for _ in 0..3 {
+                for _ in 0..4 {
                     let (stream, _) = listener.accept().unwrap();
                     handle_connection(
                         stream,
@@ -9115,7 +9133,14 @@ mod tests {
 
             let page = request(&format!("/clip.{extension}"), "Accept: text/html\r\n");
             assert!(page.starts_with("HTTP/1.1 200 OK"));
-            assert!(page.contains("<video controls"));
+            assert!(page.contains(player));
+            assert!(page.contains(r#"src="?mode=asset""#));
+            assert!(page.contains(r#"href="?mode=asset" download"#));
+
+            let direct = request(&format!("/clip.{extension}"), "Range: bytes=6-\r\n");
+            assert!(direct.starts_with("HTTP/1.1 206 Partial Content"));
+            assert!(direct.contains(&format!("Content-Type: {content_type}\r\n")));
+            assert!(direct.ends_with("6789"));
 
             let range = request(
                 &format!("/clip.{extension}?mode=asset"),
